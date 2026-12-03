@@ -92,6 +92,8 @@
 
 供给方后台在 `https://relay.newbeeai.online/supplier`，首页的「上线状态」和上面最短路线的第 5–8 步对应。
 
+下面 1–4 步也可以不进网页：跑一条 [`relay-supplier up`](listing-api.md#命令行relay-supplier-up)，你点一次同意，命令行就开通、把 secret 写进指定文件、存清单、在线验收、提交，最后打出上线状态。L0 的清单要在后台「从 OpenAPI 导入」生成，不走命令行。下面讲的是在后台手动做的走法，规则两边一样。
+
 1. **注册**：用手机号登录 Relay，在[供给方后台](https://relay.newbeeai.online/supplier)填产品名（1–100 字）、一句话介绍（1–200 字）、端点地址（`https://`）、联系人和邮箱。拿到 `supplier_id` 和签名 secret（`whsec_` 开头，**只显示一次**，Relay 加密保存，后台也看不到明文）。端点还没部署好可以先填计划的地址，审核以清单为准。
 2. **写清单**：在「动作清单」里用表单填，或直接粘贴 JSON；L0 在「从 OpenAPI 导入」里生成。每个动作填一份样例输入，在线验收要用。
 3. **在线验收**：打开清单版本页，点「开始在线验收」。Relay 用真签名调用你的端点，逐项给出红绿。每个动作都会真的下单：同步动作一单，异步动作两单（一单走完、另一单验取消），订单号以 `ord_cf` 开头，不计费。需要账号绑定的，填一个测试买家刚生成的绑定码。全绿才能提交审核。
@@ -493,8 +495,8 @@ RELAY_SECRET=whsec_dev npx @dreamcavy/ai-relay-conformance \
 
 ## 第 4 步：上线
 
-1. 端点部署到 HTTPS，清单的 `endpoint.url` 改成正式地址，secret 换成后台给的那个。
-2. 在后台保存清单，填样例输入，点「开始在线验收」到全绿，提交审核。
+1. 端点部署到 HTTPS，清单的 `endpoint.url` 改成正式地址，secret 换成开通时拿到的那个。
+2. 保存清单、填样例输入、在线验收到全绿、提交审核。最省事的是跑一条 [`relay-supplier up`](listing-api.md#命令行relay-supplier-up)，开通、交 secret 和这几步一起做完，不用进网页；也可以在后台手动做。
 3. 审核通过后，动作出现在搜索里。收费动作平时还要余额够付一笔手续费，订单免手续费的推广期内不看余额。以后台首页「上线状态」5 项全绿为准。
 
 轮换 secret 后新旧两个并存 24 小时，这期间把新的放到第一位、旧的放第二位，过后删掉旧的。
@@ -679,6 +681,10 @@ npx @dreamcavy/ai-relay-conformance --manifest manifest.json \
 多方案会先用一个不存在的 `proposal_id` 选一次（必须回 `failed`），再选第一个有效方案。后台的在线验收用 Relay 的真实回调地址收验收订单，不计费。检查项和参数见 [Conformance README](../../packages/conformance/README.md)。
 
 完整的状态和规则见[规范第 7 节（回调）](../protocol/rsp-1.0.md#7-回调供给方--relay)和[第 12 节（订单与计费）](../protocol/rsp-1.0.md#12-订单与计费供给方视角)。
+
+## 上线
+
+本机自测全绿、端点部署到 HTTPS 以后，跑一条 [`relay-supplier up`](listing-api.md#命令行relay-supplier-up) 完成开通、存清单、在线验收、提交，不用进网页；也可以照[接入总览](README.md#从注册到上线)在后台手动做。
 
 ## 文件：docs/integrate/binding.md
 
