@@ -45,7 +45,7 @@
 | 7 | 保存清单、填样例输入，点「在线验收」到全绿，提交审核 | 供给方后台 |
 | 8 | 审核通过后，确认后台首页「上线状态」5 项全绿 | 供给方后台 |
 
-第 5、7、8 步也可以不进网页：编码 AI 按[上架接口](listing-api.md)申请短码，你点一次同意，它就能调接口开通、存清单、在线验收、提交和查上线状态（签名 secret 直接写进你指定的文件，不经过对话）。
+第 5、7、8 步也可以不进网页：编码 AI 跑一条 `relay-supplier up`（[上架接口](listing-api.md#命令行relay-supplier-up)，命令行从 Relay 直接下载），你点一次同意，它就开通、存清单、在线验收、提交并打出上线状态（签名 secret 直接写进你指定的文件，不经过对话）。
 
 **完成的标准是第 8 步，不是「审核通过」。**「代码部署完成」「审核通过」「AI 能搜到并调用」是三个不同的状态，只有下面 5 项同时满足，用户的 AI 才能找到你：
 
@@ -168,7 +168,7 @@ pip install "git+https://github.com/fengdejiyihi/ai-relay-protocol.git#subdirect
 - [L1：一个端点（同步）](l1.md)
 - [L2：异步与多方案](l2.md)
 - [账号绑定](binding.md)
-- [上架接口](listing-api.md)：不进网页完成开通、存清单、在线验收、提交
+- [上架接口](listing-api.md)：不进网页完成开通、存清单、在线验收、提交；命令行 `relay-supplier up` 一条做完
 - [计费与结算](billing.md)
 - [RSP 1.0 规范](../protocol/rsp-1.0.md)：信封、响应、错误码、签名的完整定义。规范第 15 节是 AI 侧的 MCP，供给方跳过。
 - [JSON Schema](../../packages/protocol/schemas/)：机器可读定义，和文字不一致时以它为准
@@ -850,6 +850,69 @@ npx @dreamcavy/ai-relay-conformance --manifest manifest.json --endpoint http://1
 
 接口地址：`https://relay.newbeeai.online/v1/listing/…`，请求和响应都是 JSON。下面的例子用 `$RELAY` 代表 `https://relay.newbeeai.online`。
 
+**能用命令行就先用命令行**（下一节），一条 `relay-supplier up` 做完下面六步，重跑不会重复开通、不会另存一样的清单。用不了命令行（比如不能装 Node）再照第 1–6 步直接调接口。
+
+## 命令行：relay-supplier up
+
+零依赖的单文件，Node 20 以上。还没发 npm，直接从 Relay 下载：
+
+```sh
+curl -fsSL $RELAY/relay-supplier.mjs -o relay-supplier.mjs
+node relay-supplier.mjs init      # 写一份 relay.json 模板
+```
+
+在产品仓库根目录放一个 `relay.json`（可以提交到仓库，里面没有秘密）：
+
+```json
+{
+  "relay": "https://relay.newbeeai.online",
+  "supplier": {
+    "name": "产品名",
+    "description": "一句话介绍",
+    "endpoint_url": "https://your-product.example.com/relay",
+    "contact_name": "联系人",
+    "contact_email": "收审核结果的邮箱",
+    "kind": "individual"
+  },
+  "manifest": "relay/manifest.json",
+  "sample_inputs": "relay/sample-inputs.json",
+  "secret": { "file": ".env", "var": "RELAY_SECRET" },
+  "deploy": "可选：部署或重启服务的命令"
+}
+```
+
+然后：
+
+```sh
+node relay-supplier.mjs up
+```
+
+它依次做：
+
+1. 没有可用的上架令牌就申请短码，在终端打出链接和短码。**把链接和短码发给用户**，请他打开、核对、点同意；命令行自己等。令牌存在 `~/.config/relay-supplier/tokens.json`（权限 600），之后再跑不用再点。
+2. `relay.json` 里没有 `supplier_id` 时，先按名字找账号下已有的供给方，没有才开通新的。新开通的 secret 只按 `secret` 配置交出去，全程不打印：
+   - `file`：写进哪个 env 文件。有这一行就替换，没有就追加；新建的文件权限 600，已有的文件原地写（符号链接写到它指向的文件，属主和权限不变，别人也能读时会提醒）。这一行已经是别的 `whsec_` 值时**不覆盖**（多半是同一服务上另一个产品的），换一个 `var`。
+   - `command`：交给哪条命令，从标准输入读，**末尾没有换行**（有的密钥管理会把换行也存进去）。用 shell 的 `read` 读会返回 1，改用 `cat` 或 `$(cat)`。
+   - 交出去之前先在本机 `~/.config/relay-supplier/secrets/` 落一份 600 的兜底，交出去后删掉；中途被打断或一处都没交出去，secret 就留在那里，下次 `up` 按配置再交一次，交出去才往下走。不要把兜底文件的内容贴到对话里。
+
+   开通得到的 `supplier_id` 写回 `relay.json`。
+3. 刚开通的：有 `deploy` 就跑它（失败了下次 `up` 会先重跑部署），没有就停下（退出码 3），请你部署让服务读到新 secret 后再跑一次 `up`。
+4. 存清单和样例输入；和最新版本一模一样就不另存（见第 3 步的 `skip_if_same`）。
+5. 这一版还没验收全绿就发起在线验收并等结果，红了逐项打出原因；已经全绿就跳过。
+6. 提交，打出「上线状态」5 项。
+
+| 退出码 | 意思 |
+|---|---|
+| 0 | 这一版已上线，或已提交审核 / 在审核中（AI 能不能搜到看「上线状态」） |
+| 1 | 出错（原因打在终端上：验收红项、接口错误等） |
+| 2 | 用法或 `relay.json` 不对，没动网络或没建东西 |
+| 3 | 刚开通，secret 已交出，部署后再跑一次；或者部署命令失败 |
+| 4 | 被驳回：改了再跑；清单不用改的（比如驳回原因是服务没开）加 `--resave` |
+
+其他选项：`--binding-code 码`（需要账号绑定的供给方）、`--no-submit`（验收全绿后不提交）、`--json`（最后在标准输出打一行 JSON）、`--config 路径`。`relay-supplier status` 看上线状态，`relay-supplier logout` 删本机令牌。CI 里可以把令牌放环境变量 `RELAY_LISTING_TOKEN`。
+
+一个账号下的多个产品，各自一个目录、各自一个 `relay.json`，分别跑 `up` 就行。
+
 ## 规矩（先读）
 
 - **签名 secret 只返回一次，不要打印。** 开通供给方的响应里有 `secret`（`whsec_` 开头）。直接写进用户指定的文件（比如服务器上的 `.env` 的 `RELAY_SECRET=`），或交给用户给的命令；不要输出到对话、终端日志、提交记录里。丢了只能请用户在网页后台轮换。
@@ -939,7 +1002,10 @@ curl -s -X PUT $RELAY/v1/listing/suppliers/$SID/manifest -H "authorization: Bear
 
 `sample_inputs` 是 `{ 动作名: 输入对象 }`，每个动作一份，在线验收要用（键的顺序就是执行顺序）。规则和网页一样：最新版本是草稿就原地改，否则另存一个新版本。
 
-- `200 {"saved":true,"version":1,"created":true,"warnings":[…],"policy_errors":[…]}`：存好了。`policy_errors` 不挡保存，但挡提交，先改掉。
+**重跑时带 `"skip_if_same": true`**：清单和样例输入跟最新版本一模一样（且不是已退役的）就不写库，直接告诉你那个版本现在的状态。草稿原样再存会让正在跑的验收作废，审核中、已上线、被驳回的再存会另起一个内容一样的新版本，带上它就都不会发生。
+
+- `200 {"saved":true,"unchanged":false,"version":1,"created":true,"status":"draft","warnings":[…],"policy_errors":[…]}`：存好了。`policy_errors` 不挡保存，但挡提交，先改掉。
+- `200 {"saved":false,"unchanged":true,"version":1,"status":"pending_review",…}`：带了 `skip_if_same` 且一模一样，没存。`status` 是 `draft`（接着看验收）、`pending_review`（等审核）、`active`（已上线）或 `rejected`（被驳回，看第 6 步的 `review_note`）。
 - `422 {"saved":false,"errors":[…],"input_issues":[…]}`：没存。每条带 `path`（JSON Pointer）和 `message`，按它改。
 
 清单格式见 [L1](l1.md) 和 [JSON Schema](../../packages/protocol/schemas/manifest.json)。L0（从 OpenAPI 导入）的供给方不能用这个接口改清单，回 `409 l0_supplier`。

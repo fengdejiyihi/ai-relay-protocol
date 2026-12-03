@@ -1,0 +1,45 @@
+{
+  "name": "@dreamcavy/ai-relay-supplier",
+  "version": "0.1.0",
+  "description": "一条命令把产品上架到 AI Relay：短码授权、开通供给方、写 secret、存清单、在线验收、提交，不用进网页。零依赖单文件。",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fengdejiyihi/ai-relay-protocol.git",
+    "directory": "packages/relay-supplier"
+  },
+  "homepage": "https://github.com/fengdejiyihi/ai-relay-protocol/tree/main/packages/relay-supplier#readme",
+  "keywords": [
+    "ai-relay",
+    "rsp",
+    "cli",
+    "mcp"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "relay-supplier": "./relay-supplier.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./relay-supplier.d.mts",
+      "default": "./relay-supplier.mjs"
+    }
+  },
+  "files": [
+    "relay-supplier.mjs",
+    "relay-supplier.d.mts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "types": "./relay-supplier.d.mts"
+}
